@@ -119,6 +119,68 @@ from a toast, and tag colors/renames/merges live in the tag manager.
 - **Dark mode** — toggle in the sidebar; remembers your choice (defaults to your OS).
 - **Toasts** on every action, with **Undo** for deletes.
 
+## Self-hosting with Docker
+
+The repo ships a production-ready **Dockerfile** (multi-stage, Node 24 Alpine) with
+**cron built in** so the daily digest runs even when you never open the browser.
+
+### Quick start
+
+```bash
+docker build -t touchbase .
+docker run -d \
+  --name touchbase \
+  -p 3000:3000 \
+  -v touchbase-data:/app/data \
+  -e TZ=Europe/London \
+  touchbase
+```
+
+Or with docker compose (volume + restart policy included):
+
+```bash
+docker compose up -d
+```
+
+Open **http://<docker-host>:3000**.
+
+### Inside the container
+
+- **Cron + digest** — the entrypoint starts a cron daemon that runs `npm run digest`
+  daily at 08:00 (container-local time, from `TZ`). Change the schedule with
+  `DIGEST_SCHEDULE` (standard cron syntax, e.g. `0 9 * * 1` for Mondays 9am).
+  Digest output is appended to `/app/data/digest.log`.
+- **Email digest** — set `TOUCHBASE_SMTP_HOST/PORT/USER/PASS`, `TOUCHBASE_SMTP_FROM`
+  and `TOUCHBASE_DIGEST_TO`; the daily cron job then emails the summary through
+  your own SMTP account. Without them the digest just prints to the log.
+- **Persistence** — the SQLite database (people, photos, everything) lives in
+  `/app/data`; mount a volume there (`-v touchbase-data:/app/data`).
+- **Backups** — `docker exec touchbase npm run backup` writes a snapshot into
+  `/app/backups` (mount `-v touchbase-backups:/app/backups` if you want it on the host).
+- **Health** — the image has a Docker healthcheck hitting `/api/health`.
+
+### docker-compose.yml (what it configures)
+
+```yaml
+services:
+  touchbase:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      - TZ=Europe/London
+      - DIGEST_SCHEDULE=0 8 * * *
+      # - TOUCHBASE_SMTP_HOST=smtp.gmail.com
+      # - TOUCHBASE_SMTP_PORT=587
+      # - TOUCHBASE_SMTP_USER=you@gmail.com
+      # - TOUCHBASE_SMTP_PASS=your-app-password
+      # - TOUCHBASE_SMTP_FROM=you@gmail.com
+      # - TOUCHBASE_DIGEST_TO=you@gmail.com
+    volumes:
+      - touchbase-data:/app/data
+    restart: unless-stopped
+```
+
 ## Technology
 
 - **Vite + React + TypeScript** for the frontend

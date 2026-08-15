@@ -1,0 +1,30 @@
+# TouchBase — self-hosted with the daily email digest.
+#
+#   docker compose up -d
+#
+# Configure email under environment (use your own SMTP account; nothing leaves
+# your machine except through it). The DB persists in the touchbase-data volume.
+services:
+  touchbase:
+    build: .
+    container_name: touchbase
+    ports:
+      - '3000:3000'
+    environment:
+      # Local timezone used for "daily at 8am" and displayed dates.
+      - TZ=Europe/London
+      # When the daily digest runs (cron syntax, container-local time).
+      - DIGEST_SCHEDULE=0 8 * * *
+      # Optional SMTP for the emailed digest — remove these to print-only.
+      # - TOUCHBASE_SMTP_HOST=smtp.gmail.com
+      # - TOUCHBASE_SMTP_PORT=587
+      # - TOUCHBASE_SMTP_USER=you@gmail.com
+      # - TOUCHBASE_SMTP_PASS=your-app-password
+      # - TOUCHBASE_SMTP_FROM=you@gmail.com
+      # - TOUCHBASE_DIGEST_TO=you@gmail.com
+    volumes:
+      - touchbase-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  touchbase-data:
