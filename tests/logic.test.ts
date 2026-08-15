@@ -11,6 +11,8 @@ import {
   isLeapYear,
   nextOccurrence,
   reverseConnectionLabel,
+  toE164,
+  toTelHref,
   todayISO,
 } from '../shared/logic';
 import type { Circle } from '../shared/types';
@@ -140,6 +142,38 @@ describe('currentAge', () => {
   });
   it('falls back to year-only subtraction', () => {
     expect(currentAge(1990, null, null, '2026-08-15')).toBe(36);
+  });
+});
+
+describe('toE164 phone normalization for tel: links', () => {
+  it('keeps + international numbers, stripping separators', () => {
+    expect(toE164('+44 20 7946 0991')).toBe('+442079460991');
+    expect(toE164('+1 (415) 555-0112')).toBe('+14155550112');
+    expect(toE164('+52 (55) 5555-0123')).toBe('+525555550123');
+  });
+  it('drops the UK "(0)" international form', () => {
+    expect(toE164('+44 (0) 20 7946 0991')).toBe('+442079460991');
+  });
+  it('converts a leading 00 international prefix to +', () => {
+    expect(toE164('0044 20 7946 0991')).toBe('+442079460991');
+  });
+  it('converts UK-local 0 numbers to +44 by default', () => {
+    expect(toE164('020 7946 0991')).toBe('+442079460991');
+    expect(toE164('07700 900123')).toBe('+447700900123');
+  });
+  it('uses a custom country code when provided', () => {
+    expect(toE164('020 7946 0991', '1')).toBe('+12079460991');
+  });
+  it('leaves ambiguous local numbers as bare digits', () => {
+    expect(toE164('(415) 555-0112')).toBe('4155550112');
+  });
+  it('returns empty/null for blank input', () => {
+    expect(toE164('')).toBe('');
+    expect(toTelHref(null)).toBeNull();
+    expect(toTelHref('')).toBeNull();
+  });
+  it('builds a tel: href', () => {
+    expect(toTelHref('+44 (0) 20 7946 0991')).toBe('tel:+442079460991');
   });
 });
 

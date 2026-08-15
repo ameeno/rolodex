@@ -6,16 +6,17 @@ export function todayISO(): string {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+// UK-style day-first dates: "15 Aug 2026", "15 Aug".
 export function formatDate(iso: string): string {
   if (!iso) return '';
   const d = parseISO(iso);
-  return isNaN(d.getTime()) ? iso : format(d, 'MMM d, yyyy');
+  return isNaN(d.getTime()) ? iso : format(d, 'd MMM yyyy');
 }
 
 export function formatDateShort(iso: string): string {
   if (!iso) return '';
   const d = parseISO(iso);
-  return isNaN(d.getTime()) ? iso : format(d, 'MMM d');
+  return isNaN(d.getTime()) ? iso : format(d, 'd MMM');
 }
 
 /** Human-friendly relative date: Today, Yesterday, '3 days ago', or a date. */

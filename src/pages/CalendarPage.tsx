@@ -139,10 +139,10 @@ export default function CalendarPage() {
         </section>
 
         <section className="panel calendar-list-panel">
-          <h2 className="panel-title-text">{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h2>
+          <h2 className="panel-title-text">{month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
           {monthHits.length === 0 ? (
             <EmptyState title="Nothing this month">
-              No important dates in {month.toLocaleDateString('en-US', { month: 'long' })}.
+              No important dates in {month.toLocaleDateString('en-GB', { month: 'long' })}.
             </EmptyState>
           ) : (
             <ul className="calendar-day-list">

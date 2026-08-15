@@ -5,7 +5,7 @@ import { api } from '../../api';
 import EmptyState from '../../components/EmptyState';
 import Modal from '../../components/Modal';
 import { useToast } from '../../components/Toast';
-import { IMPORTANT_DATE_LABELS, nextOccurrence } from '../../../shared/logic';
+import { IMPORTANT_DATE_LABELS, nextOccurrence, toTelHref } from '../../../shared/logic';
 import { formatAgeText, formatDate, formatDateShort, relativeDate } from '../../format';
 import type { PersonDetail } from '../../../shared/types';
 
@@ -126,7 +126,7 @@ export default function PersonOverview({ person }: { person: PersonDetail }) {
                   {d.label === 'Email' ? (
                     <a href={'mailto:' + d.value}>{d.value}</a>
                   ) : d.label === 'Phone' ? (
-                    <a href={'tel:' + d.value.replace(/\s+/g, '')}>{d.value}</a>
+                    <a href={toTelHref(d.value) ?? undefined}>{d.value}</a>
                   ) : (
                     d.value
                   )}

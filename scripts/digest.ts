@@ -42,7 +42,7 @@ function buildDigest(): string {
   const add = (s = '') => lines.push(s);
 
   add('==============================================');
-  add('  TouchBase — ' + new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+  add('  TouchBase — ' + new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
   add('==============================================');
   add();
 

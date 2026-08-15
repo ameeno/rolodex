@@ -234,3 +234,33 @@ export function normalizeForMatch(value: string | null | undefined): string {
     .toLowerCase()
     .replace(/[^a-z0-9@.+_-]/g, '');
 }
+
+/**
+ * Normalize a phone number into E.164 form for tel: links.
+ *
+ * - keeps a leading '+', strips every other non-digit (brackets, hyphens,
+ *   spaces)
+ * - drops the UK "(0)" international form: +44 (0) 20 … -> +4420…
+ * - converts a leading "00" international prefix to "+"
+ * - converts a UK-local "0…" number to "+44…" (countryCode is the default
+ *   country when the number has no +/00 prefix; '44' = United Kingdom)
+ * - anything else is returned as bare digits (dialed locally)
+ */
+export function toE164(phone: string, countryCode = '44'): string {
+  let s = (phone ?? '').trim().replace(/\(0\)/g, '');
+  if (!s) return '';
+  const plus = s.startsWith('+');
+  const digits = s.replace(/\D/g, '');
+  if (!digits) return '';
+  if (plus) return '+' + digits;
+  if (digits.startsWith('00')) return '+' + digits.slice(2);
+  if (digits.startsWith('0') && digits.length >= 10) return '+' + countryCode + digits.slice(1);
+  return digits;
+}
+
+/** tel: href for a phone number, or null when it can't be dialed. */
+export function toTelHref(phone: string | null | undefined, countryCode = '44'): string | null {
+  if (!phone) return null;
+  const e = toE164(phone, countryCode);
+  return e ? 'tel:' + e : null;
+}

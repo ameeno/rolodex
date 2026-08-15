@@ -538,7 +538,7 @@ export function createApiRouter(db: DatabaseSync): Router {
       const d = new Date(today + 'T00:00:00Z');
       d.setUTCMonth(d.getUTCMonth() - i);
       const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+      const label = d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
       interactionsPerMonth.push({ month: label, key, count: 0 });
     }
     const allInteractions = db.prepare('SELECT date FROM interactions').all() as any[];

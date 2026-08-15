@@ -149,7 +149,7 @@ export default function TodayPage() {
         <div>
           <h1>Today</h1>
           <p className="muted">
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} — the people
+            {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} — the people
             who need you right now.
           </p>
         </div>
