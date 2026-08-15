@@ -5,7 +5,7 @@ import 'react-day-picker/style.css';
 import { useCalendar } from '../api';
 import Avatar from '../components/Avatar';
 import EmptyState from '../components/EmptyState';
-import { IMPORTANT_DATE_LABELS } from '../../shared/logic';
+import { colorForName, IMPORTANT_DATE_LABELS, initialsOf } from '../../shared/logic';
 import { formatAgeText, formatDate } from '../format';
 import type { CalendarEntry } from '../api';
 
@@ -96,9 +96,11 @@ export default function CalendarPage() {
               {hits.slice(0, 3).map((h) => (
                 <span key={h.dateId} className="rdp-avatar-mini" title={h.name}>
                   {h.hasPhoto ? (
-                    <img src={h.photoUrl ?? ''} alt={h.name} />
+                    <img src={h.photoUrl ?? ''} alt={h.name} loading="lazy" />
                   ) : (
-                    <span className="rdp-avatar-initials">{h.name.slice(0, 2).toUpperCase()}</span>
+                    <span className="rdp-avatar-initials" style={{ backgroundColor: colorForName(h.name) }}>
+                      {initialsOf(h.name)}
+                    </span>
                   )}
                 </span>
               ))}
