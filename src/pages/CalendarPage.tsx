@@ -5,6 +5,7 @@ import 'react-day-picker/style.css';
 import { useCalendar } from '../api';
 import Avatar from '../components/Avatar';
 import EmptyState from '../components/EmptyState';
+import Modal from '../components/Modal';
 import { colorForName, IMPORTANT_DATE_LABELS, initialsOf } from '../../shared/logic';
 import { formatAgeText, formatDate } from '../format';
 import type { CalendarEntry } from '../api';
@@ -30,6 +31,7 @@ export default function CalendarPage() {
   const navigate = useNavigate();
   const today = new Date();
   const [month, setMonth] = useState<Date>(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [dayPopover, setDayPopover] = useState<{ key: string; hits: CellHit[] } | null>(null);
 
   const byDay = useMemo(() => {
     const map = new Map<string, CellHit[]>();
@@ -85,7 +87,11 @@ export default function CalendarPage() {
         onClick={(e) => {
           if (hits && hits.length > 0) {
             e.preventDefault();
-            navigate('/people/' + hits[0].personId);
+            if (hits.length === 1) {
+              navigate('/people/' + hits[0].personId);
+            } else {
+              setDayPopover({ key, hits });
+            }
           }
         }}
       >
@@ -165,6 +171,40 @@ export default function CalendarPage() {
           )}
         </section>
       </div>
+
+      <Modal
+        open={!!dayPopover}
+        onClose={() => setDayPopover(null)}
+        title={dayPopover ? formatDate(dayPopover.key) : ''}
+      >
+        {dayPopover && (
+          <>
+            <p className="muted small">
+              {dayPopover.hits.length} {dayPopover.hits.length === 1 ? 'person' : 'people'} with a date this day
+            </p>
+            <ul className="day-popover-list">
+              {dayPopover.hits.map((h) => (
+                <li key={h.dateId}>
+                  <Link
+                    to={'/people/' + h.personId}
+                    className="calendar-hit-row"
+                    onClick={() => setDayPopover(null)}
+                  >
+                    <Avatar name={h.name} photoUrl={h.photoUrl} size={34} />
+                    <span className="calendar-hit-name">{h.name}</span>
+                    <span className="muted small">
+                      {h.dateType === 'birthday' ? 'Birthday' : h.label ?? IMPORTANT_DATE_LABELS[h.dateType]}
+                    </span>
+                    {formatAgeText(h.age, h.isMilestone) && (
+                      <span className="calendar-hit-age">{formatAgeText(h.age, h.isMilestone)}</span>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

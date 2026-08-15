@@ -1660,6 +1660,20 @@ a:hover {
   text-align: center;
 }
 
+.day-popover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.day-popover-list li {
+  border-bottom: 1px solid var(--gray-100);
+}
+
+.day-popover-list li:last-child {
+  border-bottom: none;
+}
+
 .calendar-day-list {
   list-style: none;
   margin: 0;
