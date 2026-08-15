@@ -10,7 +10,7 @@ fs.rmSync('/tmp/demo-import.db-shm', { force: true });
 
 const { spawn } = await import('node:child_process');
 const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: '/workspaces/rolodex2',
+  cwd: '/home/arun/Documents/code/Github/ameeno/rolodex2',
   env: { ...process.env, PORT: '3102', ROLODEX_DB: '/tmp/demo-import.db', NODE_ENV: 'production' },
   stdio: 'ignore',
 });

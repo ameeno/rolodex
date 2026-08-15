@@ -1,7 +1,7 @@
 // Final criteria checks: month boundary navigation, gift idea surfacing,
 // circles header counts after drag, and Today empty states on empty data.
-import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
+import puppeteer from 'puppeteer-core';
 
 const BASE = 'http://localhost:3000';
 const results = [];
@@ -123,7 +123,7 @@ try {
   // Spin up a second server with an empty DB and no seed
   const { spawn } = await import('node:child_process');
   const emptyServer = spawn('npx', ['tsx', 'server/index.ts'], {
-    cwd: '/workspaces/rolodex2',
+    cwd: '/home/arun/Documents/code/Github/ameeno/rolodex2',
     env: { ...process.env, PORT: '3101', ROLODEX_DB: '/tmp/rolodex-empty.db', NODE_ENV: 'production', ROLODEX_SKIP_SEED: '1' },
     stdio: 'ignore',
   });

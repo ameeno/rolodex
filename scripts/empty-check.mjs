@@ -1,7 +1,7 @@
 // Empty-state verification against a truly empty database.
-import puppeteer from 'puppeteer-core';
-import fs from 'node:fs';
 import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import puppeteer from 'puppeteer-core';
 
 // Kill anything on 3101 first
 try { execSync("lsof -ti:3101 | xargs -r kill -9", { shell: '/bin/bash' }); } catch {}
@@ -13,7 +13,7 @@ fs.rmSync('/tmp/rolodex-empty.db-shm', { force: true });
 
 const { spawn } = await import('node:child_process');
 const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: '/workspaces/rolodex2',
+  cwd: '/home/arun/Documents/code/Github/ameeno/rolodex2',
   env: { ...process.env, PORT: '3101', ROLODEX_DB: '/tmp/rolodex-empty.db', NODE_ENV: 'production', ROLODEX_SKIP_SEED: '1' },
   stdio: 'ignore',
 });
