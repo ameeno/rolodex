@@ -14,7 +14,7 @@ sudo apt-get update
 sudo apt-get install -y chromium
 
 echo "Adding the agent-browser skill for DSH..."
-npx -y skills add vercel-labs/agent-browser -a dsh -y
+npx -y skills add vercel-labs/agent-browser -a universal -y
 
 echo "Verifying the installs..."
 agent-browser doctor
