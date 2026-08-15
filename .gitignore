@@ -24,6 +24,9 @@ build/
 # Local backups (npm run backup)
 backups/
 
+# Host bind-mount data dir when using the compose file's bind-mount option
+touchbase-data/
+
 # Logs
 *.log
 npm-debug.log*

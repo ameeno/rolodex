@@ -1,9 +1,12 @@
-# TouchBase — self-hosted with the daily email digest.
+# TouchBase — self-hosted, with a digest sidecar for the daily email digest.
 #
 #   docker compose up -d
 #
-# Configure email under environment (use your own SMTP account; nothing leaves
-# your machine except through it). The DB persists in the touchbase-data volume.
+# The app (touchbase) and the scheduler (digest) share the same database
+# volume, so the digest reads live data. SMTP lives on the digest sidecar;
+# configure your own account (e.g. a Gmail app password) or the optional
+# local mailpit service to preview emails before wiring a real one.
+
 services:
   touchbase:
     build: .
@@ -11,20 +14,60 @@ services:
     ports:
       - '3000:3000'
     environment:
-      # Local timezone used for "daily at 8am" and displayed dates.
+      # Local timezone for "daily at 8am" and displayed dates.
       - TZ=Europe/London
-      # When the daily digest runs (cron syntax, container-local time).
+      # Cron runs in the digest sidecar, so the app container itself doesn't
+      # schedule anything. Set to 1 if you run the app standalone (docker run
+      # without the sidecar) and want its built-in cron.
+      - RUN_CRON=0
+    volumes:
+      # Database (people, photos, everything) — pick ONE:
+      #   A) named volume (docker-managed):
+      - touchbase-data:/app/data
+      #   B) bind mount so the .db file is visible on the host (uncomment and
+      #      comment out the named volume above):
+      # - ./touchbase-data:/app/data
+    restart: unless-stopped
+
+  digest:
+    build: .
+    container_name: touchbase-digest
+    command: ['sh', '/app/docker/entrypoint.sh', 'digest']
+    environment:
+      - TZ=Europe/London
+      # Standard cron syntax, container-local time.
       - DIGEST_SCHEDULE=0 8 * * *
-      # Optional SMTP for the emailed digest — remove these to print-only.
+      # Email the digest through your own SMTP account (nothing leaves your
+      # machine except through it). For Gmail: smtp.gmail.com, port 587, an
+      # app password as TOUCHBASE_SMTP_PASS.
       # - TOUCHBASE_SMTP_HOST=smtp.gmail.com
       # - TOUCHBASE_SMTP_PORT=587
       # - TOUCHBASE_SMTP_USER=you@gmail.com
       # - TOUCHBASE_SMTP_PASS=your-app-password
       # - TOUCHBASE_SMTP_FROM=you@gmail.com
       # - TOUCHBASE_DIGEST_TO=you@gmail.com
+      # For local testing without a real account, use the mailpit service below:
+      # - TOUCHBASE_SMTP_HOST=mailpit
+      # - TOUCHBASE_SMTP_PORT=1025
+      # - TOUCHBASE_SMTP_USER=
+      # - TOUCHBASE_SMTP_PASS=
+      # - TOUCHBASE_DIGEST_TO=test@example.com
     volumes:
       - touchbase-data:/app/data
+    depends_on:
+      - touchbase
     restart: unless-stopped
+
+  # Optional: local SMTP capture for testing the digest emails.
+  # Web UI at http://localhost:8025. Uncomment the SMTP block in `digest`
+  # above and point TOUCHBASE_SMTP_HOST=mailpit.
+  # mailpit:
+  #   image: axllent/mailpit:latest
+  #   container_name: touchbase-mailpit
+  #   ports:
+  #     - '8025:8025'
+  #     - '1025:1025'
+  #   restart: unless-stopped
 
 volumes:
   touchbase-data:

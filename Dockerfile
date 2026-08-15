@@ -43,5 +43,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1
 
-# Starts the cron daemon for the daily digest, then the app itself.
+# Entrypoint modes: "app" (default; also runs its own cron for the digest
+# unless RUN_CRON=0) or "digest" — a sidecar that only runs the daily digest
+# cron on DIGEST_SCHEDULE, sharing the /app/data volume.
 CMD ["sh", "/app/docker/entrypoint.sh"]
