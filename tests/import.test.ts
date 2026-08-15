@@ -115,6 +115,22 @@ describe('vCard parsing', () => {
     expect(cards[1].bday).toBe('02-14');
   });
 
+  it('extracts a base64 photo from a vCard into the draft', () => {
+    const vcf =
+      'BEGIN:VCARD\r\nVERSION:3.0\r\n' +
+      'FN:Photo Person\r\n' +
+      'EMAIL:photo@example.com\r\n' +
+      'PHOTO;ENCODING=B;TYPE=JPEG:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\r\n' +
+      'END:VCARD\r\n';
+    const cards = parseVCardText(vcf);
+    expect(cards[0].photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
+    const preview = buildImportPreview('photo.vcf', vcf, []);
+    expect(preview.drafts[0].photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
+    // CSV drafts never carry a photo
+    const csvPreview = buildImportPreview('p.csv', 'Name,Email\nX,x@y.z\n', []);
+    expect(csvPreview.drafts[0].photoDataUrl).toBeNull();
+  });
+
   it('builds an import preview from a vCard file and flags duplicates', () => {
     const vcf =
       'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Tom Novak\r\nEMAIL:tom.novak@example.com\r\nEND:VCARD\r\n' +

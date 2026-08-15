@@ -49,6 +49,7 @@ export interface DraftFields {
   birthday: string | null;
   notes: string | null;
   tags: string[];
+  photoDataUrl?: string | null;
 }
 
 /** Parse CSV text into columns + raw rows. */
@@ -153,6 +154,7 @@ export function fieldsFromRow(
     birthday: cleanBirthday(get('birthday')),
     notes: get('notes').trim() || null,
     tags: splitTags(get('tags')),
+    photoDataUrl: null,
   };
 }
 
@@ -208,9 +210,10 @@ function vcardToFields(v: ParsedVCard): DraftFields {
     company: v.company,
     jobTitle: v.jobTitle,
     city: v.city,
-    birthday: v.bday ? (v.bday.includes('-') && v.bday.length === 10 ? v.bday : v.bday) : null,
+    birthday: v.bday ? v.bday : null,
     notes: v.notes,
     tags: [],
+    photoDataUrl: v.photoDataUrl,
   };
 }
 
@@ -242,6 +245,7 @@ export function buildImportPreview(
         birthday: f.birthday,
         notes: f.notes,
         tags: f.tags,
+        photoDataUrl: f.photoDataUrl ?? null,
         status: dup.status,
         matchedPersonId: dup.matchedPersonId,
         matchedPersonName: dup.matchedPersonName,
@@ -276,6 +280,7 @@ export function buildImportPreview(
       birthday: f.birthday,
       notes: f.notes,
       tags: f.tags,
+      photoDataUrl: f.photoDataUrl ?? null,
       status: dup.status,
       matchedPersonId: dup.matchedPersonId,
       matchedPersonName: dup.matchedPersonName,

@@ -195,6 +195,24 @@ describe('import API', () => {
     expect((await request(app).get('/api/people')).body.length).toBe(6);
   });
 
+  it('imports a vCard photo as a stored BLOB served by the photo endpoint', async () => {
+    const vcf =
+      'BEGIN:VCARD\r\nVERSION:3.0\r\n' +
+      'FN:Photo Person\r\n' +
+      'EMAIL:photo@example.com\r\n' +
+      'PHOTO;ENCODING=B;TYPE=JPEG:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\r\n' +
+      'END:VCARD\r\n';
+    const imported = await request(app).post('/api/import').send({ fileName: 'photo.vcf', content: vcf, skipDuplicates: true });
+    expect(imported.body.created.length).toBe(1);
+    const person = imported.body.created[0];
+    expect(person.hasPhoto).toBe(true);
+    expect(person.photoUrl).toBeTruthy();
+    const photo = await request(app).get(person.photoUrl);
+    expect(photo.status).toBe(200);
+    expect(photo.headers['content-type']).toBe('image/jpeg');
+    expect(photo.body.length).toBeGreaterThan(16);
+  });
+
   it('imports a vCard with birthday', async () => {
     const vcf = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Imported Person\r\nEMAIL:imp@example.com\r\nBDAY:19900415\r\nEND:VCARD\r\n';
     const preview = await request(app).post('/api/import/preview').send({ fileName: 'c.vcf', content: vcf });

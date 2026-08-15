@@ -477,17 +477,21 @@ export function createApiRouter(db: DatabaseSync): Router {
         continue;
       }
       if (!draft.name) continue;
-      const row = createPerson(db, {
-        name: draft.name,
-        email: draft.email,
-        phone: draft.phone,
-        company: draft.company,
-        jobTitle: draft.jobTitle,
-        city: draft.city,
-        notes: draft.notes,
-        tags: draft.tags,
-        circle: 'close',
-      });
+      const row = createPerson(
+        db,
+        {
+          name: draft.name,
+          email: draft.email,
+          phone: draft.phone,
+          company: draft.company,
+          jobTitle: draft.jobTitle,
+          city: draft.city,
+          notes: draft.notes,
+          tags: draft.tags,
+          circle: 'close',
+        },
+        draft.photoDataUrl ? decodeDataUrl(draft.photoDataUrl) : null,
+      );
       if (draft.birthday) {
         const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft.birthday);
         const m2 = /^(\d{2})-(\d{2})$/.exec(draft.birthday);

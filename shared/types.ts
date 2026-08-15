@@ -168,9 +168,10 @@ export interface ImportDraft {
   company: string | null;
   jobTitle: string | null;
   city: string | null;
-  birthday: string | null; // 'YYYY-MM-DD'
+  birthday: string | null; // 'YYYY-MM-DD' or 'MM-DD'
   notes: string | null;
   tags: string[];
+  photoDataUrl: string | null; // data URL extracted from a vCard (if any)
   status: 'new' | 'duplicate';
   matchedPersonId: string | null;
   matchedPersonName: string | null;

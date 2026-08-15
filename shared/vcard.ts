@@ -69,9 +69,10 @@ function valueOf(entry: unknown): string {
  * Parse the contents of one or more vCard files. Returns one entry per VCARD.
  */
 export function parseVCardText(text: string): ParsedVCard[] {
-  // Folded (continuation) lines are handled correctly by the built-in parser
-  // (the 'vcf' library strips the leading space), so prefer it for those.
-  if (/\r?\n[ \t]/.test(text)) return parseVCardFallback(text);
+  // Folded (continuation) lines and PHOTO properties are handled correctly by
+  // the built-in parser (the 'vcf' library strips fold whitespace and drops
+  // photos), so prefer it for those.
+  if (/\r?\n[ \t]/.test(text) || /^PHOTO[;:]/im.test(text)) return parseVCardFallback(text);
   // Otherwise try the mature 'vcf' library first (it needs CRLF line endings).
   try {
     const normalized = text.replace(/\r?\n/g, '\r\n');
