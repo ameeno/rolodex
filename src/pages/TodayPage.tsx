@@ -29,6 +29,7 @@ import Avatar from '../components/Avatar';
 import CircleBadge from '../components/CircleBadge';
 import EmptyState from '../components/EmptyState';
 import StatusPill from '../components/StatusPill';
+import { useToast } from '../components/Toast';
 import { CIRCLE_LABELS } from '../../shared/logic';
 import { daysBetween, formatAgeText, relativeDate, todayISO } from '../format';
 import type { InteractionType } from '../../shared/types';
@@ -49,6 +50,7 @@ function InteractionIcon({ type }: { type: string }) {
 
 function QuickLog({ personId, name, onDone }: { personId: string; name: string; onDone: () => void }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<InteractionType>('call');
   const [notes, setNotes] = useState('');
@@ -60,6 +62,7 @@ function QuickLog({ personId, name, onDone }: { personId: string; name: string; 
       qc.invalidateQueries({ queryKey: ['people'] });
       qc.invalidateQueries({ queryKey: ['person'] });
       qc.invalidateQueries({ queryKey: ['timeline'] });
+      toast('Interaction logged with ' + name);
       onDone();
     },
   });

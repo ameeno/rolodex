@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, MapPin, Pencil, Trash2 } from 'lucide-react';
+import { Bell, CalendarClock, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { api, usePerson } from '../api';
 import Avatar from '../components/Avatar';
 import CircleBadge from '../components/CircleBadge';
@@ -9,8 +9,9 @@ import { ConfirmDialog } from '../components/Modal';
 import PersonForm, { emptyForm, formFromPerson } from '../components/PersonForm';
 import StatusPill from '../components/StatusPill';
 import TagList from '../components/TagList';
-import { INTERACTION_LABELS } from '../../shared/logic';
-import { lastContactedText, todayISO } from '../format';
+import { useToast } from '../components/Toast';
+import { IMPORTANT_DATE_LABELS, INTERACTION_LABELS, nextOccurrence } from '../../shared/logic';
+import { daysBetween, lastContactedText, todayISO } from '../format';
 import PersonOverview from './person/PersonOverview';
 import PersonTimeline from './person/PersonTimeline';
 import PersonDates from './person/PersonDates';
@@ -34,6 +35,7 @@ export default function PersonPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const toast = useToast();
   const { data: person, isLoading } = usePerson(id);
   const [tab, setTab] = useState<Tab>('overview');
   const [editOpen, setEditOpen] = useState(false);
@@ -55,15 +57,31 @@ export default function PersonPage() {
     onSuccess: () => {
       invalidatePerson();
       setEditOpen(false);
+      toast('Changes saved');
     },
     onError: (e) => setFormError((e as Error).message),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.del('/api/people/' + id),
-    onSuccess: () => {
+    mutationFn: () => api.del<{ ok: boolean; trashId: string | null }>('/api/people/' + id),
+    onSuccess: (res) => {
       qc.invalidateQueries();
       navigate('/people');
+      const trashId = res?.trashId;
+      toast(person?.name + ' deleted', {
+        duration: 9000,
+        action: trashId
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                api.post('/api/trash/' + trashId + '/restore').then(() => {
+                  qc.invalidateQueries();
+                  toast(person?.name + ' restored');
+                });
+              },
+            }
+          : undefined,
+      });
     },
   });
 
@@ -72,6 +90,7 @@ export default function PersonPage() {
     onSuccess: () => {
       invalidatePerson();
       setSnoozeOpen(false);
+      toast('Snoozed until the given date', { type: 'info' });
     },
   });
 
@@ -79,6 +98,20 @@ export default function PersonPage() {
     api
       .put('/api/people/' + id!, { snoozeUntil: null })
       .then(() => invalidatePerson());
+
+  // Birthday countdown chip: the soonest birthday occurrence within ~90 days.
+  const countdown = (() => {
+    if (!person) return null;
+    const bdays = person.importantDates
+      .filter((d) => d.type === 'birthday')
+      .map((d) => ({ ...d, occ: nextOccurrence(d.month, d.day, d.year) }));
+    if (bdays.length === 0) return null;
+    bdays.sort((a, b) => (a.occ.date < b.occ.date ? -1 : 1));
+    const first = bdays[0];
+    const inDays = daysBetween(todayISO(), first.occ.date);
+    if (inDays > 90) return null;
+    return { ...first, inDays };
+  })();
 
   if (isLoading) return <div className="page-loading">Loading…</div>;
   if (!person) {
@@ -101,6 +134,17 @@ export default function PersonPage() {
             <h1>{person.name}</h1>
             <StatusPill status={person.checkinStatus} />
             <CircleBadge circle={person.circle} />
+            {countdown && (
+              <span className="countdown-chip" title={IMPORTANT_DATE_LABELS.birthday + ' on ' + countdown.occ.date}>
+                <CalendarClock size={13} />
+                {countdown.inDays === 0
+                  ? 'Birthday today'
+                  : countdown.inDays === 1
+                    ? 'Birthday tomorrow'
+                    : 'Birthday in ' + countdown.inDays + ' days'}
+                {countdown.occ.isMilestone ? ' — milestone!' : ''}
+              </span>
+            )}
           </div>
           <div className="person-sub">
             {[person.jobTitle && person.jobTitle + (person.company ? ' at ' + person.company : ''), person.city].filter(Boolean).join(' · ') ||
@@ -224,15 +268,34 @@ function LogInteractionModal({
   const [type, setType] = useState<InteractionType>('call');
   const [date, setDate] = useState(todayISO());
   const [notes, setNotes] = useState('');
+  const [followUp, setFollowUp] = useState(false);
+  const [followUpDate, setFollowUpDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().slice(0, 10);
+  });
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: (body: { type: InteractionType; date: string; notes: string }) =>
-      api.post('/api/people/' + personId + '/interactions', body),
+    mutationFn: (body: { type: InteractionType; date: string; notes: string; followUp: boolean; followUpDate: string }) =>
+      api
+        .post('/api/people/' + personId + '/interactions', {
+          type: body.type,
+          date: body.date,
+          notes: body.notes,
+        })
+        .then((interaction) => {
+          if (body.followUp) {
+            const text = 'Follow up — ' + (body.notes.trim() || (INTERACTION_LABELS[body.type] ?? 'interaction'));
+            return api.post('/api/people/' + personId + '/reminders', { text, dueDate: body.followUpDate });
+          }
+          return interaction;
+        }),
     onSuccess: () => {
       onSaved();
       setNotes('');
       setType('call');
       setDate(todayISO());
+      setFollowUp(false);
     },
     onError: (e) => setError((e as Error).message),
   });
@@ -241,7 +304,7 @@ function LogInteractionModal({
     <ConfirmDialog
       open={open}
       onClose={onClose}
-      onConfirm={() => mutation.mutate({ type, date, notes })}
+      onConfirm={() => mutation.mutate({ type, date, notes, followUp: followUp, followUpDate })}
       title="Log an interaction"
       message=""
       confirmLabel="Save interaction"
@@ -266,6 +329,16 @@ function LogInteractionModal({
           <span>Notes</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What did you talk about?" />
         </label>
+        <label className="check-field">
+          <input type="checkbox" checked={followUp} onChange={(e) => setFollowUp(e.target.checked)} />
+          <span>Add a follow-up reminder</span>
+        </label>
+        {followUp && (
+          <label className="field">
+            <span>Follow up by</span>
+            <input type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+          </label>
+        )}
         {error && <p className="field-error">{error}</p>}
       </div>
     </ConfirmDialog>

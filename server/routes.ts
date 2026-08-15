@@ -25,14 +25,28 @@ import {
   deleteNews,
   deletePerson,
   deleteReminder,
-  getPhoto,
+  deleteTag,
   getPersonRow,
+  getPhoto,
+  getReminder,
+  getTagColors,
   getTimelineRows,
   listAllTags,
   listGiftsByPerson,
+  listTrash,
+  nextRepeatDue,
+  putInTrash,
+  removeFromTrash,
+  renameTag,
+  restorePerson,
   setPhoto,
+  setTagColor,
+  snapshotPerson,
+  updateFact,
   updateGift,
   updateImportantDate,
+  updateInteraction,
+  updateNews,
   updatePerson,
   updateReminder,
   type PhotoPayload,
@@ -93,11 +107,12 @@ export function createApiRouter(db: DatabaseSync): Router {
   // ---- People ----
 
   router.get('/people', (req, res) => {
-    const { search, circle, tag } = req.query as { search?: string; circle?: string; tag?: string };
+    const { search, circle, tag, deep } = req.query as { search?: string; circle?: string; tag?: string; deep?: string };
     const people = listPersonSummaries(db, {
       search: search ? String(search) : undefined,
       circle: CIRCLES.includes(circle as Circle) ? (circle as Circle) : undefined,
       tag: tag ? String(tag) : undefined,
+      deep: deep === '1',
     });
     res.json(people);
   });
@@ -134,9 +149,12 @@ export function createApiRouter(db: DatabaseSync): Router {
   });
 
   router.delete('/people/:id', (req, res) => {
-    const ok = deletePerson(db, req.params.id);
-    if (!ok) return res.status(404).json({ error: 'Person not found' });
-    res.json({ ok: true });
+    const snapshot = snapshotPerson(db, req.params.id);
+    if (!snapshot) return res.status(404).json({ error: 'Person not found' });
+    putInTrash(db, req.params.id, 'person', snapshot);
+    deletePerson(db, req.params.id);
+    const trash = listTrash(db)[0];
+    res.json({ ok: true, trashId: trash?.id ?? null });
   });
 
   router.get('/people/:id/photo', (req, res) => {
@@ -149,6 +167,29 @@ export function createApiRouter(db: DatabaseSync): Router {
 
   router.get('/tags', (_req, res) => {
     res.json(listAllTags(db));
+  });
+
+  router.get('/tags/meta', (_req, res) => {
+    const rows = db.prepare('SELECT tag, COUNT(*) AS c FROM tags GROUP BY tag ORDER BY tag COLLATE NOCASE').all() as any[];
+    const counts: Record<string, number> = {};
+    for (const r of rows) counts[r.tag] = Number(r.c);
+    res.json({ tags: listAllTags(db), colors: getTagColors(db), counts });
+  });
+
+  router.put('/tags/:tag', (req, res) => {
+    const { rename, color } = req.body ?? {};
+    let renamedTo: string | null = null;
+    if (typeof rename === 'string' && rename.trim()) {
+      renamedTo = rename.trim();
+      renameTag(db, req.params.tag, renamedTo);
+    }
+    if ('color' in req.body) setTagColor(db, renamedTo ?? req.params.tag, color ? String(color) : null);
+    res.json({ ok: true, renamedTo });
+  });
+
+  router.delete('/tags/:tag', (req, res) => {
+    deleteTag(db, req.params.tag);
+    res.json({ ok: true });
   });
 
   // ---- Interactions ----
@@ -167,6 +208,23 @@ export function createApiRouter(db: DatabaseSync): Router {
     const person = getPersonRow(db, req.params.id);
     if (!person) return res.status(404).json({ error: 'Person not found' });
     res.json(getPersonDetail(db, req.params.id)!.interactions);
+  });
+
+  router.put('/interactions/:id', (req, res) => {
+    const { type, date, notes } = req.body ?? {};
+    const input: any = {};
+    if ('type' in req.body) {
+      if (!INTERACTION_TYPES.includes(type)) return res.status(400).json({ error: 'invalid type' });
+      input.type = type;
+    }
+    if ('date' in req.body) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) return res.status(400).json({ error: 'invalid date' });
+      input.date = String(date);
+    }
+    if ('notes' in req.body) input.notes = notes ? String(notes) : null;
+    const item = updateInteraction(db, req.params.id, input);
+    if (!item) return res.status(404).json({ error: 'Not found' });
+    res.json(item);
   });
 
   router.delete('/interactions/:id', (req, res) => {
@@ -232,6 +290,14 @@ export function createApiRouter(db: DatabaseSync): Router {
     res.status(201).json(createFact(db, req.params.id, text));
   });
 
+  router.put('/facts/:id', (req, res) => {
+    const text = String(req.body?.text ?? '').trim();
+    if (!text) return res.status(400).json({ error: 'text is required' });
+    const item = updateFact(db, req.params.id, text);
+    if (!item) return res.status(404).json({ error: 'Not found' });
+    res.json(item);
+  });
+
   router.delete('/facts/:id', (req, res) => {
     if (!deleteFact(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
     res.json({ ok: true });
@@ -249,6 +315,23 @@ export function createApiRouter(db: DatabaseSync): Router {
     res.status(201).json(createNews(db, req.params.id, text, date));
   });
 
+  router.put('/news/:id', (req, res) => {
+    const input: any = {};
+    if ('text' in req.body) {
+      const text = String(req.body.text ?? '').trim();
+      if (!text) return res.status(400).json({ error: 'text is required' });
+      input.text = text;
+    }
+    if ('date' in req.body) {
+      const date = String(req.body.date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'invalid date' });
+      input.date = date;
+    }
+    const item = updateNews(db, req.params.id, input);
+    if (!item) return res.status(404).json({ error: 'Not found' });
+    res.json(item);
+  });
+
   router.delete('/news/:id', (req, res) => {
     if (!deleteNews(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
     res.json({ ok: true });
@@ -263,7 +346,8 @@ export function createApiRouter(db: DatabaseSync): Router {
     if (!text) return res.status(400).json({ error: 'text is required' });
     const dueDate = String(req.body?.dueDate ?? '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return res.status(400).json({ error: 'invalid dueDate' });
-    const reminder = createReminder(db, req.params.id, text, dueDate);
+    const repeat = ['none', 'weekly', 'monthly', 'yearly'].includes(req.body?.repeat) ? req.body.repeat : 'none';
+    const reminder = createReminder(db, req.params.id, text, dueDate, repeat);
     res.status(201).json({ ...reminder, done: reminder.done === 1 });
   });
 
@@ -271,10 +355,22 @@ export function createApiRouter(db: DatabaseSync): Router {
     const input: any = {};
     if ('text' in req.body) input.text = String(req.body.text ?? '').trim() || undefined;
     if ('dueDate' in req.body) input.dueDate = String(req.body.dueDate);
+    if ('repeat' in req.body) {
+      if (!['none', 'weekly', 'monthly', 'yearly'].includes(req.body.repeat)) {
+        return res.status(400).json({ error: 'invalid repeat' });
+      }
+      input.repeat = req.body.repeat;
+    }
     if ('done' in req.body) input.done = Boolean(req.body.done);
+    const existing = getReminder(db, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Not found' });
     const item = updateReminder(db, req.params.id, input);
-    if (!item) return res.status(404).json({ error: 'Not found' });
-    res.json({ ...item, done: item.done === 1 });
+    // Completing a repeating reminder schedules the next occurrence automatically.
+    let next: any = null;
+    if (input.done && (existing.repeat ?? 'none') !== 'none') {
+      next = createReminder(db, existing.personId, existing.text, nextRepeatDue(existing.dueDate, existing.repeat), existing.repeat);
+    }
+    res.json({ ...item, done: item.done === 1, next });
   });
 
   router.delete('/reminders/:id', (req, res) => {
@@ -329,6 +425,23 @@ export function createApiRouter(db: DatabaseSync): Router {
 
   router.delete('/connections/:id', (req, res) => {
     if (!deleteConnection(db, req.params.id)) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true });
+  });
+
+  // ---- Trash (undo) ----
+
+  router.get('/trash', (_req, res) => {
+    res.json(listTrash(db));
+  });
+
+  router.post('/trash/:id/restore', (req, res) => {
+    const row = restorePerson(db, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    res.json(getPersonDetail(db, row.id));
+  });
+
+  router.delete('/trash/:id', (req, res) => {
+    removeFromTrash(db, req.params.id);
     res.json({ ok: true });
   });
 

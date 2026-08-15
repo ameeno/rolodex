@@ -1,15 +1,19 @@
 {
-  "name": "rolodex",
+  "name": "touchbase",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A private, thoughtful address book for the people in your life.",
+  "description": "TouchBase — a private, thoughtful address book for the people in your life.",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "npm run build && NODE_ENV=production tsx server/index.ts",
     "serve": "NODE_ENV=production tsx server/index.ts",
+    "backup": "tsx scripts/backup.ts",
+    "digest": "tsx scripts/digest.ts",
+    "backup": "tsx scripts/backup.ts",
+    "digest": "tsx scripts/digest.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -22,6 +26,7 @@
     "date-fns": "^4.1.0",
     "express": "^4.21.2",
     "lucide-react": "^0.469.0",
+    "nodemailer": "^6.10.1",
     "papaparse": "^5.5.2",
     "react": "^18.3.1",
     "react-day-picker": "^9.4.2",
@@ -33,6 +38,7 @@
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.2",
+    "@types/nodemailer": "^6.4.24",
     "@types/papaparse": "^5.3.15",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",

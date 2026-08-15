@@ -91,8 +91,14 @@ export function usePerson(id: string | undefined) {
   });
 }
 
+export interface TagsMeta {
+  tags: string[];
+  colors: Record<string, string>;
+  counts: Record<string, number>;
+}
+
 export function useTags() {
-  return useQuery({ queryKey: ['tags'], queryFn: () => api.get<string[]>('/api/tags') });
+  return useQuery({ queryKey: ['tags', 'meta'], queryFn: () => api.get<TagsMeta>('/api/tags/meta') });
 }
 
 export function useToday() {

@@ -5,6 +5,7 @@ import { api } from '../../api';
 import EmptyState from '../../components/EmptyState';
 import { ConfirmDialog } from '../../components/Modal';
 import { IMPORTANT_DATE_LABELS, nextOccurrence } from '../../../shared/logic';
+import { useToast } from '../../components/Toast';
 import { formatAgeText, formatDateShort } from '../../format';
 import type { ImportantDateType, PersonDetail } from '../../../shared/types';
 
@@ -18,6 +19,7 @@ const TYPES: { value: ImportantDateType; label: string }[] = [
 
 export default function PersonDates({ person }: { person: PersonDetail }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['person', person.id] });
     qc.invalidateQueries({ queryKey: ['calendar'] });
@@ -45,6 +47,7 @@ export default function PersonDates({ person }: { person: PersonDetail }) {
       invalidate();
       setLabel('');
       setYear('');
+      toast('Date added');
     },
   });
 
@@ -58,9 +61,28 @@ export default function PersonDates({ person }: { person: PersonDetail }) {
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del('/api/dates/' + id),
-    onSuccess: () => {
+    onSuccess: (_d, id) => {
       invalidate();
       setDeleting(null);
+      const d = dates.find((x) => x.id === id);
+      toast('Date removed', {
+        duration: 8000,
+        action: d
+          ? {
+              label: 'Undo',
+              onClick: () =>
+                api
+                  .post('/api/people/' + person.id + '/dates', {
+                    type: d.type,
+                    label: d.label,
+                    month: d.month,
+                    day: d.day,
+                    year: d.year,
+                  })
+                  .then(() => invalidate()),
+            }
+          : undefined,
+      });
     },
   });
 

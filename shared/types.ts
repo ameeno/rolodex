@@ -104,6 +104,7 @@ export interface Reminder {
   text: string;
   dueDate: string;
   done: boolean;
+  repeat?: 'none' | 'weekly' | 'monthly' | 'yearly';
   createdAt: string;
 }
 

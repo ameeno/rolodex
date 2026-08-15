@@ -5,6 +5,7 @@ import { api } from '../../api';
 import EmptyState from '../../components/EmptyState';
 import { ConfirmDialog } from '../../components/Modal';
 import { IMPORTANT_DATE_LABELS, nextOccurrence } from '../../../shared/logic';
+import { useToast } from '../../components/Toast';
 import { formatDate } from '../../format';
 import type { GiftStatus, PersonDetail } from '../../../shared/types';
 
@@ -12,6 +13,7 @@ const STATUS_LABELS: Record<GiftStatus, string> = { idea: 'Idea', given: 'Given'
 
 export default function PersonGifts({ person }: { person: PersonDetail }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const invalidate = () => qc.invalidateQueries({ queryKey: ['person', person.id] });
 
   const [status, setStatus] = useState<GiftStatus>('idea');
@@ -33,6 +35,7 @@ export default function PersonGifts({ person }: { person: PersonDetail }) {
       setDescription('');
       setOccasion('');
       setDate('');
+      toast('Gift added');
     },
   });
 
@@ -43,9 +46,27 @@ export default function PersonGifts({ person }: { person: PersonDetail }) {
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del('/api/gifts/' + id),
-    onSuccess: () => {
+    onSuccess: (_d, id) => {
       invalidate();
       setDeleting(null);
+      const g = person.gifts.find((x) => x.id === id);
+      toast('Gift removed', {
+        duration: 8000,
+        action: g
+          ? {
+              label: 'Undo',
+              onClick: () =>
+                api
+                  .post('/api/people/' + person.id + '/gifts', {
+                    status: g.status,
+                    description: g.description,
+                    occasion: g.occasion,
+                    date: g.date,
+                  })
+                  .then(() => invalidate()),
+            }
+          : undefined,
+      });
     },
   });
 

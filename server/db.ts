@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS reminders (
   text TEXT NOT NULL,
   due_date TEXT NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,
+  repeat TEXT NOT NULL DEFAULT 'none' CHECK (repeat IN ('none','weekly','monthly','yearly')),
   created_at TEXT NOT NULL
 );
 
@@ -114,6 +115,18 @@ CREATE TABLE IF NOT EXISTS gifts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_gifts_person ON gifts(person_id);
+
+CREATE TABLE IF NOT EXISTS tag_colors (
+  tag TEXT PRIMARY KEY,
+  color TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS trash (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `;
 
 export function openDb(dbPath: string): DatabaseSync {
@@ -124,5 +137,14 @@ export function openDb(dbPath: string): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Tiny migrations for databases created before a column/table existed. */
+function migrate(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(reminders)").all() as any[];
+  if (!cols.some((c: any) => c.name === 'repeat')) {
+    db.exec("ALTER TABLE reminders ADD COLUMN repeat TEXT NOT NULL DEFAULT 'none'");
+  }
 }

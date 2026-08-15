@@ -7,10 +7,12 @@ import Avatar from '../../components/Avatar';
 import EmptyState from '../../components/EmptyState';
 import { ConfirmDialog } from '../../components/Modal';
 import { CONNECTION_LABELS } from '../../../shared/logic';
+import { useToast } from '../../components/Toast';
 import type { ConnectionLabel, PersonDetail } from '../../../shared/types';
 
 export default function PersonConnections({ person }: { person: PersonDetail }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const { data: people } = usePeople();
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['person'] });
@@ -26,14 +28,32 @@ export default function PersonConnections({ person }: { person: PersonDetail }) 
     onSuccess: () => {
       invalidate();
       setOtherId('');
+      toast('Connection added');
     },
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del('/api/connections/' + id),
-    onSuccess: () => {
+    onSuccess: (_d, id) => {
       invalidate();
       setDeleting(null);
+      const c = person.connections.find((x) => x.id === id);
+      toast('Connection removed', {
+        duration: 8000,
+        action: c
+          ? {
+              label: 'Undo',
+              onClick: () =>
+                api
+                  .post('/api/connections', {
+                    personA: person.id,
+                    personB: c.otherPersonId,
+                    label: c.label,
+                  })
+                  .then(() => invalidate()),
+            }
+          : undefined,
+      });
     },
   });
 

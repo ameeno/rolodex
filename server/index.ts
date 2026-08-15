@@ -11,7 +11,7 @@ import { createApiRouter } from './routes';
 import { seedIfEmpty } from './seed';
 
 export const API_PORT = Number(process.env.PORT ?? 3000);
-export const DB_PATH = process.env.ROLODEX_DB ?? path.resolve(process.cwd(), 'data', 'rolodex.db');
+export const DB_PATH = process.env.TOUCHBASE_DB ?? process.env.ROLODEX_DB ?? path.resolve(process.cwd(), 'data', 'touchbase.db');
 
 export function createApp(db: DatabaseSync): Express {
   const app = express();
@@ -44,7 +44,7 @@ export function createApp(db: DatabaseSync): Express {
       res
         .status(200)
         .type('text/plain')
-        .send('Rolodex API is running. Start the Vite dev server with `npm run dev` or build the frontend with `npm run build` and restart.');
+        .send('TouchBase API is running. Start the Vite dev server with `npm run dev` or build the frontend with `npm run build` and restart.');
     });
   }
 
@@ -58,7 +58,7 @@ function main() {
   if (process.env.ROLODEX_SKIP_SEED !== '1') seedIfEmpty(db);
   const app = createApp(db);
   app.listen(API_PORT, '0.0.0.0', () => {
-    console.log('Rolodex server listening on http://0.0.0.0:' + API_PORT);
+    console.log('TouchBase server listening on http://0.0.0.0:' + API_PORT);
     console.log('Database: ' + DB_PATH);
   });
 }

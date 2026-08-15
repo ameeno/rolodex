@@ -1,14 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileSpreadsheet, FileUp, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, FileUp, Upload } from 'lucide-react';
 import { useImport, useImportPreview } from '../api';
 import Modal from '../components/Modal';
-import Avatar from '../components/Avatar';
+import { useToast } from '../components/Toast';
 import { IMPORT_FIELDS, type ImportField, type Mapping } from '../../shared/import';
 import type { ImportPreview as Preview } from '../../shared/types';
 
 type Step = 'upload' | 'mapping' | 'done';
 
+const CSV_TEMPLATE = [
+  'Full Name,Email Address,Phone Number,Company,Job Title,City,Birthday,Tags',
+  'e.g. Jane Doe,jane@example.com,+1 555 0100,Acme Corp,Designer,London,1990-05-15,friends; work',
+].join('\n');
+
+function downloadTemplate() {
+  const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'touchbase-contacts-template.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const toast = useToast();
   const [step, setStep] = useState<Step>('upload');
   const [fileName, setFileName] = useState('');
   const [content, setContent] = useState('');
@@ -94,6 +110,9 @@ export default function ImportDialog({ open, onClose }: { open: boolean; onClose
         onSuccess: (res) => {
           setResult({ created: res.created.length, skipped: res.skipped });
           setStep('done');
+          toast(
+            res.created.length + ' imported' + (res.skipped > 0 ? ', ' + res.skipped + ' duplicate' + (res.skipped === 1 ? '' : 's') + ' skipped' : ''),
+          );
         },
         onError: (e) => setError((e as Error).message),
       },
@@ -120,6 +139,9 @@ export default function ImportDialog({ open, onClose }: { open: boolean; onClose
             </p>
             <p className="muted small">Drag &amp; drop here, or click to browse. Duplicate people are flagged, never silently created.</p>
           </div>
+          <button type="button" className="text-link small" onClick={downloadTemplate} style={{ marginTop: 10 }}>
+            <Download size={13} /> Download a CSV template (headers only)
+          </button>
           <input
             ref={fileRef}
             type="file"

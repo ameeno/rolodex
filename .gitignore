@@ -21,6 +21,9 @@ build/
 *.db-wal
 *.db-shm
 
+# Local backups (npm run backup)
+backups/
+
 # Logs
 *.log
 npm-debug.log*

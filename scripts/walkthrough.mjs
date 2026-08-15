@@ -561,7 +561,11 @@ try {
   await new Promise((r) => setTimeout(r, 1000));
   await clickByText(page, 'Connections', '.tab');
   await new Promise((r) => setTimeout(r, 800));
-  const noBroken = await page.evaluate(() => !document.body.innerText.includes('E2E Test Person Renamed'));
+  // Scope to the connections list: the undo toast also mentions the deleted name.
+  const noBroken = await page.evaluate(() => {
+    const list = document.querySelector('.connection-list');
+    return list ? !list.textContent.includes('E2E Test Person Renamed') : true;
+  });
   ok('Deleting a person leaves no broken connection', String(noBroken));
   await shot(page, 'margaret-after-delete');
 

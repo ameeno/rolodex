@@ -74,6 +74,8 @@ export interface PersonFilters {
   search?: string;
   circle?: Circle;
   tag?: string;
+  /** When true, also match notes and tags (used by global search). */
+  deep?: boolean;
 }
 
 export function listPeopleRows(db: DatabaseSync, filters: PersonFilters = {}): PersonRow[] {
@@ -81,8 +83,15 @@ export function listPeopleRows(db: DatabaseSync, filters: PersonFilters = {}): P
   const params: any[] = [];
   if (filters.search) {
     const q = `%${filters.search}%`;
-    where.push('(p.name LIKE ? OR p.email LIKE ? OR p.phone LIKE ? OR p.company LIKE ? OR p.job_title LIKE ?)');
-    params.push(q, q, q, q, q);
+    if (filters.deep) {
+      where.push(
+        '(p.name LIKE ? OR p.email LIKE ? OR p.phone LIKE ? OR p.company LIKE ? OR p.job_title LIKE ? OR p.notes LIKE ? OR EXISTS (SELECT 1 FROM tags t2 WHERE t2.person_id = p.id AND t2.tag LIKE ?))',
+      );
+      params.push(q, q, q, q, q, q, q);
+    } else {
+      where.push('(p.name LIKE ? OR p.email LIKE ? OR p.phone LIKE ? OR p.company LIKE ? OR p.job_title LIKE ?)');
+      params.push(q, q, q, q, q);
+    }
   }
   if (filters.circle) {
     where.push('p.circle = ?');
@@ -274,6 +283,20 @@ export function listInteractionsByPerson(db: DatabaseSync, personId: string): an
   ).all(personId);
 }
 
+export function updateInteraction(db: DatabaseSync, id: string, input: { type?: InteractionType; date?: string; notes?: string | null }): any | null {
+  const existing = getInteraction(db, id);
+  if (!existing) return null;
+  const set: string[] = [];
+  const params: any[] = [];
+  if ('type' in input) { set.push('type = ?'); params.push(input.type); }
+  if ('date' in input) { set.push('date = ?'); params.push(input.date); }
+  if ('notes' in input) { set.push('notes = ?'); params.push(input.notes ?? null); }
+  if (set.length === 0) return existing;
+  params.push(id);
+  db.prepare(`UPDATE interactions SET ${set.join(', ')} WHERE id = ?`).run(...params);
+  return getInteraction(db, id);
+}
+
 export function deleteInteraction(db: DatabaseSync, id: string): boolean {
   return Number(db.prepare('DELETE FROM interactions WHERE id = ?').run(id).changes) > 0;
 }
@@ -337,6 +360,13 @@ export function getFact(db: DatabaseSync, id: string): any {
   return db.prepare('SELECT id, person_id AS personId, text, created_at AS createdAt FROM facts WHERE id = ?').get(id);
 }
 
+export function updateFact(db: DatabaseSync, id: string, text: string): any | null {
+  const existing = getFact(db, id);
+  if (!existing) return null;
+  db.prepare('UPDATE facts SET text = ? WHERE id = ?').run(text, id);
+  return getFact(db, id);
+}
+
 export function deleteFact(db: DatabaseSync, id: string): boolean {
   return Number(db.prepare('DELETE FROM facts WHERE id = ?').run(id).changes) > 0;
 }
@@ -358,6 +388,19 @@ export function getNews(db: DatabaseSync, id: string): any {
   return db.prepare('SELECT id, person_id AS personId, text, date, created_at AS createdAt FROM news WHERE id = ?').get(id);
 }
 
+export function updateNews(db: DatabaseSync, id: string, input: { text?: string; date?: string }): any | null {
+  const existing = getNews(db, id);
+  if (!existing) return null;
+  const set: string[] = [];
+  const params: any[] = [];
+  if ('text' in input) { set.push('text = ?'); params.push(input.text); }
+  if ('date' in input) { set.push('date = ?'); params.push(input.date); }
+  if (set.length === 0) return existing;
+  params.push(id);
+  db.prepare(`UPDATE news SET ${set.join(', ')} WHERE id = ?`).run(...params);
+  return getNews(db, id);
+}
+
 export function deleteNews(db: DatabaseSync, id: string): boolean {
   return Number(db.prepare('DELETE FROM news WHERE id = ?').run(id).changes) > 0;
 }
@@ -368,24 +411,31 @@ export function listNewsByPerson(db: DatabaseSync, personId: string): any[] {
 
 // ---- Reminders ----
 
-export function createReminder(db: DatabaseSync, personId: string, text: string, dueDate: string): any {
+export function createReminder(db: DatabaseSync, personId: string, text: string, dueDate: string, repeat: ReminderRepeat = 'none'): any {
   const id = randomUUID();
   const now = nowISO();
-  db.prepare('INSERT INTO reminders (id, person_id, text, due_date, done, created_at) VALUES (?, ?, ?, ?, 0, ?)').run(id, personId, text, dueDate, now);
+  db.prepare('INSERT INTO reminders (id, person_id, text, due_date, done, repeat, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)').run(id, personId, text, dueDate, repeat, now);
   return getReminder(db, id);
 }
 
 export function getReminder(db: DatabaseSync, id: string): any {
-  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, created_at AS createdAt FROM reminders WHERE id = ?').get(id);
+  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, repeat, created_at AS createdAt FROM reminders WHERE id = ?').get(id);
 }
 
-export function updateReminder(db: DatabaseSync, id: string, input: { text?: string; dueDate?: string; done?: boolean }): any | null {
+export type ReminderRepeat = 'none' | 'weekly' | 'monthly' | 'yearly';
+
+export function updateReminder(
+  db: DatabaseSync,
+  id: string,
+  input: { text?: string; dueDate?: string; done?: boolean; repeat?: ReminderRepeat },
+): any | null {
   const existing = getReminder(db, id);
   if (!existing) return null;
   const set: string[] = [];
   const params: any[] = [];
   if ('text' in input) { set.push('text = ?'); params.push(input.text); }
   if ('dueDate' in input) { set.push('due_date = ?'); params.push(input.dueDate); }
+  if ('repeat' in input) { set.push('repeat = ?'); params.push(input.repeat ?? 'none'); }
   if ('done' in input) { set.push('done = ?'); params.push(input.done ? 1 : 0); }
   if (set.length === 0) return existing;
   params.push(id);
@@ -393,16 +443,26 @@ export function updateReminder(db: DatabaseSync, id: string, input: { text?: str
   return getReminder(db, id);
 }
 
+/** Next ISO due date for a repeating reminder. */
+export function nextRepeatDue(dueDate: string, repeat: ReminderRepeat): string {
+  const [y, m, d] = dueDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (repeat === 'weekly') dt.setUTCDate(dt.getUTCDate() + 7);
+  else if (repeat === 'monthly') dt.setUTCMonth(dt.getUTCMonth() + 1);
+  else if (repeat === 'yearly') dt.setUTCFullYear(dt.getUTCFullYear() + 1);
+  return dt.toISOString().slice(0, 10);
+}
+
 export function deleteReminder(db: DatabaseSync, id: string): boolean {
   return Number(db.prepare('DELETE FROM reminders WHERE id = ?').run(id).changes) > 0;
 }
 
 export function listRemindersByPerson(db: DatabaseSync, personId: string): any[] {
-  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, created_at AS createdAt FROM reminders WHERE person_id = ? ORDER BY done ASC, due_date ASC').all(personId);
+  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, repeat, created_at AS createdAt FROM reminders WHERE person_id = ? ORDER BY done ASC, due_date ASC').all(personId);
 }
 
 export function listAllReminders(db: DatabaseSync): any[] {
-  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, created_at AS createdAt FROM reminders ORDER BY due_date ASC').all();
+  return db.prepare('SELECT id, person_id AS personId, text, due_date AS dueDate, done, repeat, created_at AS createdAt FROM reminders ORDER BY due_date ASC').all();
 }
 
 // ---- Gifts ----
@@ -539,3 +599,130 @@ export function countPeople(db: DatabaseSync): number {
 export function hasAnyData(db: DatabaseSync): boolean {
   return countPeople(db) > 0;
 }
+
+// ---- Tags: management + colors ----
+
+export function getTagColors(db: DatabaseSync): Record<string, string> {
+  const rows = db.prepare('SELECT tag, color FROM tag_colors').all() as any[];
+  const map: Record<string, string> = {};
+  for (const r of rows) map[r.tag] = r.color;
+  return map;
+}
+
+export function setTagColor(db: DatabaseSync, tag: string, color: string | null): void {
+  if (!color) {
+    db.prepare('DELETE FROM tag_colors WHERE tag = ?').run(tag);
+  } else {
+    db.prepare('INSERT INTO tag_colors (tag, color) VALUES (?, ?) ON CONFLICT(tag) DO UPDATE SET color = excluded.color').run(tag, color);
+  }
+}
+
+export function renameTag(db: DatabaseSync, from: string, to: string): number {
+  const clean = to.trim();
+  if (!clean || clean === from) return 0;
+  // Move rows to the new name, merging with any existing rows of that name.
+  db.prepare('INSERT OR IGNORE INTO tags (person_id, tag) SELECT person_id, ? FROM tags WHERE tag = ?').run(clean, from);
+  const res = db.prepare('DELETE FROM tags WHERE tag = ?').run(from);
+  // Carry the color over.
+  const color = getTagColors(db)[from];
+  if (color) setTagColor(db, clean, color);
+  db.prepare('DELETE FROM tag_colors WHERE tag = ?').run(from);
+  return Number(res.changes);
+}
+
+export function deleteTag(db: DatabaseSync, tag: string): number {
+  const res = db.prepare('DELETE FROM tags WHERE tag = ?').run(tag);
+  db.prepare('DELETE FROM tag_colors WHERE tag = ?').run(tag);
+  return Number(res.changes);
+}
+
+// ---- Trash (undo for person deletion) ----
+
+export interface TrashItem {
+  id: string;
+  kind: string;
+  data: string;
+  createdAt: string;
+}
+
+/** Full snapshot of a person and everything about them, as JSON. */
+export function snapshotPerson(db: DatabaseSync, id: string): string | null {
+  const row = db.prepare('SELECT * FROM people WHERE id = ?').get(id) as any;
+  if (!row) return null;
+  const photo = getPhoto(db, id);
+  const snapshot: any = {
+    person: row,
+    photo: photo.buffer ? { buffer: Buffer.from(photo.buffer).toString('base64'), mime: photo.mime } : null,
+    tags: tagsForPerson(db, id),
+    interactions: db.prepare('SELECT * FROM interactions WHERE person_id = ?').all(id),
+    importantDates: db.prepare('SELECT * FROM important_dates WHERE person_id = ?').all(id),
+    facts: db.prepare('SELECT * FROM facts WHERE person_id = ?').all(id),
+    news: db.prepare('SELECT * FROM news WHERE person_id = ?').all(id),
+    reminders: db.prepare('SELECT * FROM reminders WHERE person_id = ?').all(id),
+    gifts: db.prepare('SELECT * FROM gifts WHERE person_id = ?').all(id),
+    connections: db.prepare('SELECT person_a, person_b, label, created_at FROM connections WHERE person_a = ? OR person_b = ?').all(id, id),
+  };
+  return JSON.stringify(snapshot);
+}
+
+export function putInTrash(db: DatabaseSync, id: string, kind: string, data: string): void {
+  db.prepare('INSERT INTO trash (id, kind, data, created_at) VALUES (?, ?, ?, ?)').run(randomUUID(), kind, data, nowISO());
+}
+
+export function listTrash(db: DatabaseSync): TrashItem[] {
+  return (db.prepare('SELECT id, kind, data, created_at AS createdAt FROM trash ORDER BY created_at DESC').all() as any[]).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    data: r.data,
+    createdAt: r.createdAt,
+  }));
+}
+
+export function getTrash(db: DatabaseSync, id: string): TrashItem | null {
+  const r = db.prepare('SELECT id, kind, data, created_at AS createdAt FROM trash WHERE id = ?').get(id) as any;
+  return r ? { id: r.id, kind: r.kind, data: r.data, createdAt: r.createdAt } : null;
+}
+
+export function removeFromTrash(db: DatabaseSync, id: string): boolean {
+  return Number(db.prepare('DELETE FROM trash WHERE id = ?').run(id).changes) > 0;
+}
+
+/** Restore a snapshotted person (undo delete). Returns the restored row or null. */
+export function restorePerson(db: DatabaseSync, trashId: string): PersonRow | null {
+  const item = getTrash(db, trashId);
+  if (!item) return null;
+  const s = JSON.parse(item.data);
+  const p = s.person as any;
+  const insert = db.prepare(
+    `INSERT INTO people (id, name, email, phone, job_title, company, city, timezone, circle,
+      cadence_override_days, checkins_enabled, snooze_until, met_where, met_when, notes,
+      photo, photo_type, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  insert.run(
+    p.id, p.name, p.email, p.phone, p.job_title, p.company, p.city, p.timezone, p.circle,
+    p.cadence_override_days, p.checkins_enabled, p.snooze_until, p.met_where, p.met_when, p.notes,
+    s.photo && s.photo.buffer ? Buffer.from(s.photo.buffer, 'base64') : null,
+    s.photo ? s.photo.mime : null,
+    p.created_at, p.updated_at,
+  );
+  for (const t of s.tags ?? []) setTags(db, p.id, [t]);
+  const insInt = db.prepare('INSERT INTO interactions (id, person_id, type, date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const r of s.interactions ?? []) insInt.run(r.id, r.person_id, r.type, r.date, r.notes, r.created_at);
+  const insDate = db.prepare('INSERT INTO important_dates (id, person_id, type, label, month, day, year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  for (const r of s.importantDates ?? []) insDate.run(r.id, r.person_id, r.type, r.label, r.month, r.day, r.year, r.created_at);
+  const insFact = db.prepare('INSERT INTO facts (id, person_id, text, created_at) VALUES (?, ?, ?, ?)');
+  for (const r of s.facts ?? []) insFact.run(r.id, r.person_id, r.text, r.created_at);
+  const insNews = db.prepare('INSERT INTO news (id, person_id, text, date, created_at) VALUES (?, ?, ?, ?, ?)');
+  for (const r of s.news ?? []) insNews.run(r.id, r.person_id, r.text, r.date, r.created_at);
+  const insRem = db.prepare('INSERT INTO reminders (id, person_id, text, due_date, done, repeat, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const r of s.reminders ?? []) insRem.run(r.id, r.person_id, r.text, r.due_date, r.done, r.repeat ?? 'none', r.created_at);
+  const insGift = db.prepare('INSERT INTO gifts (id, person_id, status, description, occasion, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const r of s.gifts ?? []) insGift.run(r.id, r.person_id, r.status, r.description, r.occasion, r.date, r.created_at);
+  // Recreate connections (guarding against already-restored people).
+  const insConn = db.prepare('INSERT OR IGNORE INTO connections (id, person_a, person_b, label, created_at) VALUES (?, ?, ?, ?, ?)');
+  for (const r of s.connections ?? []) insConn.run(randomUUID(), r.person_a, r.person_b, r.label, r.created_at);
+  removeFromTrash(db, trashId);
+  return getPersonRow(db, p.id);
+}
+

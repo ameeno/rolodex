@@ -1,16 +1,34 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { useDroppable } from '@dnd-kit/core';
 import { useDraggable } from '@dnd-kit/core';
-import { useState } from 'react';
 import { api, usePeople } from '../api';
 import Avatar from '../components/Avatar';
 import StatusPill from '../components/StatusPill';
+import { useToast } from '../components/Toast';
 import { CIRCLE_LABELS, CIRCLES } from '../../shared/logic';
 import { lastContactedText } from '../format';
 import type { Circle, PersonSummary } from '../../shared/types';
+
+type SortKey = 'name' | 'lastContacted' | 'status';
+
+function sortPeople(people: PersonSummary[], key: SortKey): PersonSummary[] {
+  const arr = [...people];
+  if (key === 'name') arr.sort((a, b) => a.name.localeCompare(b.name));
+  else if (key === 'lastContacted') {
+    arr.sort((a, b) => {
+      const da = a.lastContacted ?? '0000-00-00';
+      const db = b.lastContacted ?? '0000-00-00';
+      return da < db ? -1 : da > db ? 1 : 0;
+    });
+  } else {
+    const order: Record<string, number> = { overdue: 0, due_soon: 1, in_touch: 2, snoozed: 3, off: 4 };
+    arr.sort((a, b) => (order[a.checkinStatus] ?? 9) - (order[b.checkinStatus] ?? 9) || a.name.localeCompare(b.name));
+  }
+  return arr;
+}
 
 function Column({ circle, people, overdue }: { circle: Circle; people: PersonSummary[]; overdue: number }) {
   const { setNodeRef, isOver } = useDroppable({ id: circle });
@@ -38,19 +56,9 @@ function PersonCard({ person }: { person: PersonSummary }) {
     id: person.id,
     data: { circle: person.circle, name: person.name },
   });
-  const style = transform
-    ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-      }
-    : undefined;
+  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...listeners}
-      {...attributes}
-      className={'circle-card' + (isDragging ? ' circle-card-dragging' : '')}
-    >
+    <div ref={setNodeRef} style={style} {...listeners} {...attributes} className={'circle-card' + (isDragging ? ' circle-card-dragging' : '')}>
       <div className="circle-card-top">
         <Avatar name={person.name} photoUrl={person.photoUrl} size={40} />
         <div className="circle-card-info">
@@ -71,15 +79,18 @@ function PersonCard({ person }: { person: PersonSummary }) {
 export default function CirclesPage() {
   const { data: people, isLoading } = usePeople();
   const qc = useQueryClient();
+  const toast = useToast();
   const [active, setActive] = useState<{ id: string; name: string; circle: Circle } | null>(null);
+  const [sort, setSort] = useState<SortKey>('name');
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const moveMutation = useMutation({
     mutationFn: ({ id, circle }: { id: string; circle: Circle }) => api.put('/api/people/' + id, { circle }),
-    onSuccess: () => {
+    onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ['people'] });
       qc.invalidateQueries({ queryKey: ['today'] });
       qc.invalidateQueries({ queryKey: ['person'] });
+      toast(v.circle === 'inner' ? 'Moved to Inner' : 'Moved to ' + CIRCLE_LABELS[v.circle], { type: 'info' });
     },
   });
 
@@ -97,10 +108,10 @@ export default function CirclesPage() {
       if (p.checkinStatus === 'overdue') col.overdue += 1;
     }
     for (const c of CIRCLES) {
-      map[c].people.sort((a, b) => a.name.localeCompare(b.name));
+      map[c].people = sortPeople(map[c].people, sort);
     }
     return map;
-  }, [people]);
+  }, [people, sort]);
 
   const onDragStart = (e: DragStartEvent) => {
     const p = people?.find((x) => x.id === e.active.id);
@@ -121,12 +132,22 @@ export default function CirclesPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Circles</h1>
-        <p className="muted">
-          Your people from closest outwards. Drag a card to another column to change their circle — it decides how
-          often you check in.
-        </p>
+      <header className="page-header page-header-row">
+        <div>
+          <h1>Circles</h1>
+          <p className="muted">
+            Your people from closest outwards. Drag a card to another column to change their circle — it decides how
+            often you check in.
+          </p>
+        </div>
+        <label className="field sort-field">
+          <span>Sort by</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort cards">
+            <option value="name">Name</option>
+            <option value="lastContacted">Last contacted (oldest first)</option>
+            <option value="status">Check-in status (overdue first)</option>
+          </select>
+        </label>
       </header>
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
         <div className="circles-board">

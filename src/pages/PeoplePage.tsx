@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Pencil, Plus, Search, Tag, Trash2, Upload } from 'lucide-react';
 import { api, usePeople, useTags } from '../api';
 import Avatar from '../components/Avatar';
 import CircleBadge from '../components/CircleBadge';
@@ -10,6 +10,8 @@ import EmptyState from '../components/EmptyState';
 import PersonForm, { emptyForm, formFromPerson, type PersonFormValues } from '../components/PersonForm';
 import StatusPill from '../components/StatusPill';
 import TagList from '../components/TagList';
+import TagManager from '../components/TagManager';
+import { useToast } from '../components/Toast';
 import { CIRCLE_LABELS, CIRCLES } from '../../shared/logic';
 import { lastContactedText } from '../format';
 import ImportDialog from '../import/ImportDialog';
@@ -18,6 +20,8 @@ import type { PersonSummary } from '../../shared/types';
 export default function PeoplePage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const toast = useToast();
+  const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [circle, setCircle] = useState('');
   const [tag, setTag] = useState('');
@@ -41,6 +45,7 @@ export default function PeoplePage() {
       qc.invalidateQueries({ queryKey: ['calendar'] });
       setFormOpen(false);
       setEditing(null);
+      toast('Person added');
     },
     onError: (e) => setFormError((e as Error).message),
   });
@@ -54,19 +59,36 @@ export default function PeoplePage() {
       qc.invalidateQueries({ queryKey: ['calendar'] });
       setFormOpen(false);
       setEditing(null);
+      toast('Changes saved');
     },
     onError: (e) => setFormError((e as Error).message),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.del('/api/people/' + id),
-    onSuccess: () => {
+    mutationFn: (id: string) => api.del<{ ok: boolean; trashId: string | null }>('/api/people/' + id),
+    onSuccess: (res, id) => {
       qc.invalidateQueries({ queryKey: ['people'] });
       qc.invalidateQueries({ queryKey: ['today'] });
       qc.invalidateQueries({ queryKey: ['timeline'] });
       qc.invalidateQueries({ queryKey: ['calendar'] });
       qc.invalidateQueries({ queryKey: ['tags'] });
       setDeleting(null);
+      const name = people?.find((p) => p.id === id)?.name ?? 'Person';
+      const trashId = res?.trashId;
+      toast(name + ' deleted', {
+        duration: 9000,
+        action: trashId
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                api.post('/api/trash/' + trashId + '/restore').then(() => {
+                  qc.invalidateQueries();
+                  toast(name + ' restored');
+                });
+              },
+            }
+          : undefined,
+      });
     },
   });
 
@@ -99,6 +121,9 @@ export default function PeoplePage() {
           <button className="btn" onClick={() => setImportOpen(true)}>
             <Upload size={16} /> Import
           </button>
+          <button className="btn" onClick={() => setTagManagerOpen(true)} title="Rename, merge, color or remove tags">
+            <Tag size={16} /> Tags
+          </button>
           <button className="btn btn-primary" onClick={openAdd}>
             <Plus size={16} /> Add person
           </button>
@@ -124,7 +149,7 @@ export default function PeoplePage() {
         </select>
         <select value={tag} onChange={(e) => setTag(e.target.value)} className="toolbar-select" aria-label="Filter by tag">
           <option value="">All tags</option>
-          {(allTags ?? []).map((t) => (
+          {(allTags?.tags ?? []).map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
@@ -178,7 +203,16 @@ export default function PeoplePage() {
                       <div>
                         <div className="cell-name">{p.name}</div>
                         <div className="muted small">
-                          {[p.jobTitle, p.email].filter(Boolean).join(' · ') || '—'}
+                          {p.jobTitle || ''}
+                          {p.email && (
+                            <>
+                              {' '}
+                              <a href={'mailto:' + p.email} onClick={(e) => e.stopPropagation()} title={p.email}>
+                                {p.email}
+                              </a>
+                            </>
+                          )}
+                          {!p.jobTitle && !p.email && '—'}
                         </div>
                         <TagList tags={p.tags.slice(0, 3)} />
                       </div>
@@ -238,6 +272,8 @@ export default function PeoplePage() {
       />
 
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+
+      <TagManager open={tagManagerOpen} onClose={() => setTagManagerOpen(false)} />
     </div>
   );
 }

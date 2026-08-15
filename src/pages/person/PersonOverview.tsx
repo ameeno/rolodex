@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Lightbulb, Newspaper, Plus, X } from 'lucide-react';
+import { CalendarClock, Lightbulb, Newspaper, Pencil, Plus, X } from 'lucide-react';
 import { api } from '../../api';
 import EmptyState from '../../components/EmptyState';
+import Modal from '../../components/Modal';
+import { useToast } from '../../components/Toast';
 import { IMPORTANT_DATE_LABELS, nextOccurrence } from '../../../shared/logic';
 import { formatAgeText, formatDate, formatDateShort, relativeDate } from '../../format';
 import type { PersonDetail } from '../../../shared/types';
@@ -32,23 +34,67 @@ function InlineAdd({ placeholder, onSubmit, busy }: { placeholder: string; onSub
 
 export default function PersonOverview({ person }: { person: PersonDetail }) {
   const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['person', person.id] });
+  const toast = useToast();
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['person', person.id] });
+    qc.invalidateQueries({ queryKey: ['people'] });
+  };
+
+  const [editingFact, setEditingFact] = useState<any | null>(null);
+  const [editingNews, setEditingNews] = useState<any | null>(null);
+  const [newsDate, setNewsDate] = useState('');
 
   const addFact = useMutation({
     mutationFn: (text: string) => api.post('/api/people/' + person.id + '/facts', { text }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      toast('Fact added');
+    },
+  });
+  const updateFact = useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) => api.put('/api/facts/' + id, { text }),
+    onSuccess: () => {
+      invalidate();
+      setEditingFact(null);
+      toast('Fact updated');
+    },
   });
   const deleteFact = useMutation({
     mutationFn: (id: string) => api.del('/api/facts/' + id),
-    onSuccess: invalidate,
+    onSuccess: (_d, id) => {
+      invalidate();
+      const fact = person.facts.find((f) => f.id === id);
+      toast('Fact removed', {
+        duration: 8000,
+        action: fact ? { label: 'Undo', onClick: () => api.post('/api/people/' + person.id + '/facts', { text: fact.text }).then(() => invalidate()) } : undefined,
+      });
+    },
   });
   const addNews = useMutation({
     mutationFn: (text: string) => api.post('/api/people/' + person.id + '/news', { text, date: new Date().toISOString().slice(0, 10) }),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      toast('News added');
+    },
+  });
+  const updateNews = useMutation({
+    mutationFn: ({ id, text, date }: { id: string; text: string; date: string }) => api.put('/api/news/' + id, { text, date }),
+    onSuccess: () => {
+      invalidate();
+      setEditingNews(null);
+      toast('News updated');
+    },
   });
   const deleteNews = useMutation({
     mutationFn: (id: string) => api.del('/api/news/' + id),
-    onSuccess: invalidate,
+    onSuccess: (_d, id) => {
+      invalidate();
+      const news = person.news.find((n) => n.id === id);
+      toast('News removed', {
+        duration: 8000,
+        action: news ? { label: 'Undo', onClick: () => api.post('/api/people/' + person.id + '/news', { text: news.text, date: news.date }).then(() => invalidate()) } : undefined,
+      });
+    },
   });
 
   const upcoming = person.importantDates
@@ -76,7 +122,15 @@ export default function PersonOverview({ person }: { person: PersonDetail }) {
             d.value ? (
               <div key={d.label} className="detail-item">
                 <dt>{d.label}</dt>
-                <dd>{d.value}</dd>
+                <dd>
+                  {d.label === 'Email' ? (
+                    <a href={'mailto:' + d.value}>{d.value}</a>
+                  ) : d.label === 'Phone' ? (
+                    <a href={'tel:' + d.value.replace(/\s+/g, '')}>{d.value}</a>
+                  ) : (
+                    d.value
+                  )}
+                </dd>
               </div>
             ) : null,
           )}
@@ -104,9 +158,14 @@ export default function PersonOverview({ person }: { person: PersonDetail }) {
             {person.facts.map((f) => (
               <li key={f.id} className="fact-item">
                 <span>{f.text}</span>
-                <button className="icon-button" onClick={() => deleteFact.mutate(f.id)} title="Remove fact">
-                  <X size={13} />
-                </button>
+                <div className="cell-actions">
+                  <button className="icon-button" onClick={() => setEditingFact(f)} title="Edit fact">
+                    <Pencil size={13} />
+                  </button>
+                  <button className="icon-button" onClick={() => deleteFact.mutate(f.id)} title="Remove fact">
+                    <X size={13} />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -131,15 +190,83 @@ export default function PersonOverview({ person }: { person: PersonDetail }) {
                   <span className="news-text">{n.text}</span>
                   <span className="muted small"> · {relativeDate(n.date)}</span>
                 </div>
-                <button className="icon-button" onClick={() => deleteNews.mutate(n.id)} title="Remove news">
-                  <X size={13} />
-                </button>
+                <div className="cell-actions">
+                  <button
+                    className="icon-button"
+                    onClick={() => {
+                      setEditingNews(n);
+                      setNewsDate(n.date);
+                    }}
+                    title="Edit news"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button className="icon-button" onClick={() => deleteNews.mutate(n.id)} title="Remove news">
+                    <X size={13} />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         )}
         <InlineAdd placeholder="What's new with them?" onSubmit={(v) => addNews.mutate(v)} busy={addNews.isPending} />
       </section>
+
+      <Modal open={!!editingFact} onClose={() => setEditingFact(null)} title="Edit fact">
+        {editingFact && (
+          <div className="log-form">
+            <label className="field">
+              <span>Fact</span>
+              <textarea rows={2} defaultValue={editingFact.text} id="edit-fact-text" />
+            </label>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setEditingFact(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const el = document.getElementById('edit-fact-text') as HTMLTextAreaElement | null;
+                  const text = el?.value.trim();
+                  if (text) updateFact.mutate({ id: editingFact.id, text });
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!editingNews} onClose={() => setEditingNews(null)} title="Edit news">
+        {editingNews && (
+          <div className="log-form">
+            <label className="field">
+              <span>News</span>
+              <textarea rows={2} defaultValue={editingNews.text} id="edit-news-text" />
+            </label>
+            <label className="field">
+              <span>Date</span>
+              <input type="date" value={newsDate} onChange={(e) => setNewsDate(e.target.value)} />
+            </label>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setEditingNews(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const el = document.getElementById('edit-news-text') as HTMLTextAreaElement | null;
+                  const text = el?.value.trim();
+                  if (text) updateNews.mutate({ id: editingNews.id, text, date: newsDate });
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <section className="panel">
         <div className="panel-header">
