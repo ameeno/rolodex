@@ -1,45 +1,57 @@
+```
+# Database files
+*.db-shm
+*.db-wal
+
 # Dependencies
 node_modules/
 
-# Build output
+# TypeScript/JavaScript build artifacts
 dist/
-dist-ssr/
 build/
+*.js.map
 *.tsbuildinfo
-.vite/
 
-# Environment / secrets
+# Environment
 .env
+.env.local
 .env.*
-!.env.example
-
-# SQLite database (generated and seeded at runtime)
-*.sqlite
-*.sqlite3
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
 
 # Logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
 
-# Browser-walkthrough screenshots (generated during validation)
-.shots/
-
-# Pi coding agent: keep any project-local Pi config/credentials out of the repo.
-# (Keys normally live in ~/.pi, your home dir, outside this repo anyway.)
-.pi/
-
-# Claude Code skill stub (regenerate with: npx skills add vercel-labs/agent-browser)
-.claude/
-
-# Editor / OS
+# OS generated files
 .DS_Store
-.idea/
-.vscode/
-*.swp
 Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+
+# Coverage
+coverage/
+htmlcov/
+.coverage
+
+# Python cache (if any Python files exist in the project)
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+
+# Compressed files
+*.zip
+*.gz
+*.tar
+*.tgz
+*.bz2
+*.xz
+*.7z
+*.rar
+*.zst
+```
