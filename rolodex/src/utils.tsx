@@ -56,7 +56,7 @@ export function getPersonPhoto(person: any) {
       return { type: 'url', url: person.photo };
     }
   }
-  const initials = person.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+  const initials = person.name.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
   const colors = ['#ecad0a', '#209dd7', '#753991', '#4a7c59', '#c44569', '#574b90'];
   const color = colors[person.name.length % colors.length];
   return { type: 'initials', initials, color };
@@ -86,7 +86,8 @@ export function getCheckInStatus(person: any) {
   if (!person.check_ins_enabled) return { status: 'disabled', daysUntilDue: null };
   if (person.snooze_until && new Date(person.snooze_until) > new Date()) return { status: 'snoozed', daysUntilDue: null };
   
-  const cadenceMonths = person.cadence_months || { inner: 1, close: 3, wider: 6, distant: 12 }[person.circle] || 12;
+  const cadenceMap: Record<string, number> = { inner: 1, close: 3, wider: 6, distant: 12 };
+  const cadenceMonths = person.cadence_months || cadenceMap[person.circle] || 12;
   const dueDate = addMonths(new Date(person.last_contacted || person.created_at), cadenceMonths);
   const daysUntilDue = differenceInDays(dueDate, new Date());
   
@@ -149,7 +150,7 @@ export function isMilestoneBirthday(age: number): boolean {
 }
 
 // Handle Feb 29 in non-leap years
-export function getNextOccurrence(month: number, day: number, year?: number | null): Date {
+export function getNextOccurrence(month: number, day: number, _year?: number | null): Date {
   let currentYear = new Date().getFullYear();
   let date = new Date(currentYear, month - 1, day);
   

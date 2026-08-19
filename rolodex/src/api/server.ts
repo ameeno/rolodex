@@ -3,13 +3,15 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { db } from '../db.js';
-import { addMonths, subDays, differenceInDays, parseISO, isLeapYear, format } from 'date-fns';
+import { addMonths, subDays, differenceInDays, isLeapYear, format } from 'date-fns';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+
+const CADENCE_MAP: Record<string, number> = { inner: 1, close: 3, wider: 6, distant: 12 };
 
 // Helper to get last contacted date for a person
 function getLastContacted(personId: string): string | null {
@@ -271,18 +273,21 @@ app.get('/api/today', (req, res) => {
   const today = new Date();
   
   // Calculate who needs contact
+  const cadenceMap: Record<string, number> = { inner: 1, close: 3, wider: 6, distant: 12 };
   const needsContact = people
     .filter(p => {
       if (!(p as any).check_ins_enabled) return false;
       if ((p as any).snooze_until && new Date((p as any).snooze_until) > today) return false;
       
-      const cadenceMonths = (p as any).cadence_months || { inner: 1, close: 3, wider: 6, distant: 12 }[(p as any).circle] || 12;
+      const circle = (p as any).circle || 'distant';
+      const cadenceMonths = (p as any).cadence_months || cadenceMap[circle] || 12;
       const lastContacted = getLastContacted(p.id) || (p as any).created_at;
       const dueDate = addMonths(new Date(lastContacted), cadenceMonths);
       return dueDate <= today;
     })
     .map(p => {
-      const cadenceMonths = (p as any).cadence_months || { inner: 1, close: 3, wider: 6, distant: 12 }[(p as any).circle] || 12;
+      const circle = (p as any).circle || 'distant';
+      const cadenceMonths = (p as any).cadence_months || cadenceMap[circle] || 12;
       const lastContacted = getLastContacted(p.id) || (p as any).created_at;
       const dueDate = addMonths(new Date(lastContacted), cadenceMonths);
       const daysOverdue = differenceInDays(today, dueDate);
@@ -436,8 +441,8 @@ app.post('/api/import/preview', (req, res) => {
 
 app.post('/api/import', (req, res) => {
   const { type, people } = req.body;
-  const imported = [];
-  const duplicates = [];
+  const imported: any[] = [];
+  const duplicates: any[] = [];
   
   people.forEach((p: any) => {
     // Check for duplicates
@@ -467,7 +472,7 @@ app.post('/api/import', (req, res) => {
   res.json({ imported, duplicates });
 });
 
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT) || 3001;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API server running on http://0.0.0.0:${PORT}`);
 });

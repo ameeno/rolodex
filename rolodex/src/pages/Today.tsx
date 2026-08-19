@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Avatar, getCheckInStatus, StatusBadge, CIRCLES } from '../utils';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { Phone, Mail, MessageSquare, Coffee, Check } from 'lucide-react';
+import { Phone, Mail, MessageSquare, Coffee } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
@@ -172,7 +172,7 @@ export default function Today() {
                 dataKey="value"
                 label={({ name, value }) => `${name}: ${value}`}
               >
-                {Object.entries(circleStats || {}).map(([key, value]: any]) => (
+                {Object.entries(circleStats || {}).map(([key, _value]: [string, any]) => (
                   <Cell key={key} fill={CIRCLES[key as keyof typeof CIRCLES]?.color || '#ccc'} />
                 ))}
               </Pie>

@@ -1,9 +1,7 @@
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink } from 'react-router-dom';
 import { Home, Users, Target, CalendarDays, History } from 'lucide-react';
 
 export default function Layout() {
-  const location = useLocation();
-  
   const navItems = [
     { path: '/today', icon: Home, label: 'Today' },
     { path: '/people', icon: Users, label: 'People' },
